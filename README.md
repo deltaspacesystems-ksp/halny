@@ -21,6 +21,7 @@ Wymagany jest iOS 26 lub nowszy. Aplikacji nie da się wydać w App Store, bo Ap
 
 ## Ograniczenia
 
+- Automatyczne testy obejmują symulator iOS. JIT przez StikDebug i model na GPU nie były jeszcze sprawdzone na prawdziwym urządzeniu.
 - GPU nie jest widoczne wewnątrz maszyny. Obliczenia modelu wykonuje aplikacja, a nie Alpine.
 - iOS blokuje GPU w tle, więc `ai` działa tylko, gdy Halny jest na ekranie.
 - Bez opcji „Działaj w tle” iOS usypia maszynę po wyjściu z aplikacji.
