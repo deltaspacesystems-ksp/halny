@@ -51,10 +51,8 @@ cp -r overlay/. "$ROOT/"
 chmod 755 "$ROOT"/usr/local/bin/* "$ROOT"/usr/local/sbin/* "$ROOT/etc/init.d/halny-agent"
 
 # Limine
-EFI=$(find "$ROOT/usr/share/limine" "$ROOT/usr/lib/limine" -iname BOOTAA64.EFI 2>/dev/null | head -1)
-test -n "$EFI"
 mkdir -p "$ROOT/boot/EFI/BOOT"
-cp "$EFI" "$ROOT/boot/EFI/BOOT/BOOTAA64.EFI"
+cp "$ROOT/usr/share/limine/BOOTAA64.EFI" "$ROOT/boot/EFI/BOOT/"
 
 echo alpine > "$ROOT/etc/hostname"
 printf '127.0.0.1 localhost alpine\n::1 localhost\n' > "$ROOT/etc/hosts"
