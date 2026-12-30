@@ -82,8 +82,8 @@ def start(extra=()):
 
 def qmp(mon, cmd, timeout=90, **args):
     n = len(mon.buf)
-    mon.send(json.dumps({"execute": cmd, "arguments": args}) + "\n")
-    line = mon.wait(r'\{"(return|error)".*\r?\n', timeout, n).group(0).decode()
+    mon.send(json.dumps({"execute": cmd, "arguments": args, "id": n}) + "\n")
+    line = mon.wait(rf'(?m)^\{{.*"id": {n}[,}}].*\n', timeout, n).group(0).decode()
     r = json.loads(line)
     if "error" in r:
         raise SystemExit(f"QMP {cmd}: {r}")
