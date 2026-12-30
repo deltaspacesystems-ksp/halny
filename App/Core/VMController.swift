@@ -236,14 +236,19 @@ final class VMController {
     private func saveState() async -> Bool {
         guard let qmp, let activeConfig else { return false }
         phase = .saving
+        // W tle SwiftUI nie zgłasza zmian fazy, więc Live Activity odświeżamy sami.
+        defer { LiveActivityManager.shared.update() }
         do {
             try await qmp.execute("stop")
+            Autotest.shared.log("save: stop")
             try await qmp.monitor("savevm halny")
+            Autotest.shared.log("save: savevm")
             try JSONEncoder().encode(activeConfig).write(to: VMFiles.savedState, options: .atomic)
             hasSavedState = true
             phase = .paused
             return true
         } catch {
+            Autotest.shared.log("save: \(error.localizedDescription)")
             notice = "Nie udało się zapisać stanu: \(error.localizedDescription)"
             phase = .paused
             return false
@@ -263,9 +268,11 @@ final class VMController {
         suspendedForBackground = true
         var token = UIBackgroundTaskIdentifier.invalid
         token = UIApplication.shared.beginBackgroundTask(withName: "Zapis stanu VM") {
+            Autotest.shared.log("save: koniec czasu w tle")
             UIApplication.shared.endBackgroundTask(token)
             token = .invalid
         }
+        Autotest.shared.log("save: start, zadanie \(token != .invalid)")
         backgroundTask = Task {
             _ = await saveState()
             if token != .invalid { UIApplication.shared.endBackgroundTask(token) }

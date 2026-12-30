@@ -31,8 +31,12 @@ sleep 2; shot terminal
 
 # Wyjście z aplikacji zapisuje stan, a nowy proces go wznawia.
 xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
-for _ in $(seq 90); do [ -f "$SAVED" ] && break; sleep 1; done
-[ -f "$SAVED" ] && echo "OK: stan zapisany"
+for _ in $(seq 60); do [ -f "$SAVED" ] && break; sleep 1; done
+if [ -f "$SAVED" ]; then echo "OK: stan zapisany"; else
+    echo "BŁĄD: stan nie został zapisany"
+    sample "$(pgrep -x Halny | head -1)" 2 -file shots/sample.txt >/dev/null || true
+    exit 1
+fi
 sleep 1; shot background
 xcrun simctl terminate "$UDID" $ID
 run system 'echo stan:$X'
