@@ -12,6 +12,7 @@ rm -f "$LOG" "$VM/saved.json" "$VM/state.bin"
 START=$(date '+%Y-%m-%d %H:%M:%S')
 finish() {
     rc=$?
+    bash scripts/simlog.sh "$UDID" shots/gpu-system.log || true
     cp "$LOG" shots/gpu.log 2>/dev/null || true; cp "$DATA/Library/Caches/qemu.log" shots/gpu-qemu.log 2>/dev/null || true
     xcrun simctl io "$UDID" screenshot shots/gpu.png || true
     [ $rc = 0 ] || { echo "== autotest"; tail -c 6000 "$LOG" || true; echo "== qemu"; tail -c 5000 shots/gpu-qemu.log || true

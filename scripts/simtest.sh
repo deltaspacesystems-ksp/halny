@@ -13,6 +13,7 @@ LOG=$DATA/Documents/autotest.log
 SAVED="$DATA/Library/Application Support/vm/saved.json"
 finish() {
     rc=$?
+    bash scripts/simlog.sh "$UDID" shots/system.log || true
     cp "$LOG" shots/ 2>/dev/null || true; cp "$DATA/Library/Caches/qemu.log" shots/ 2>/dev/null || true
     [ $rc = 0 ] || { xcrun simctl io "$UDID" screenshot shots/fail.png || true; tail -c 3000 "$LOG" || true; cat shots/qemu.log || true
         find ~/Library/Logs/DiagnosticReports -name 'Halny*' | head -1 | xargs head -c 6000 || true; }
