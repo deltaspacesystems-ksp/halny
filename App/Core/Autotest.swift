@@ -1,0 +1,39 @@
+import Foundation
+
+/// Test end-to-end w symulatorze, sterowany z CI zmienną HALNY_AUTOTEST. Na telefonie nic nie robi.
+@MainActor
+final class Autotest {
+    static let shared = Autotest()
+    #if targetEnvironment(simulator)
+    private let commands = ProcessInfo.processInfo.environment["HALNY_AUTOTEST"]
+    private let file = URL.documentsDirectory.appending(path: "autotest.log")
+    private var ran = false
+
+    func log(_ text: String) {
+        guard commands != nil else { return }
+        append(Data(("\n@@ " + text + "\n").utf8))
+    }
+
+    func agentReady() {
+        guard let commands, !ran, let session = VMController.shared.sessions.first else { return }
+        ran = true
+        log("agent")
+        session.tap = { [weak self] in self?.append(Data($0)) }
+        Task {
+            try? await Task.sleep(for: .seconds(5))
+            session.type(commands + "\r")
+        }
+    }
+
+    private func append(_ data: Data) {
+        if !FileManager.default.fileExists(atPath: file.path) { FileManager.default.createFile(atPath: file.path, contents: nil) }
+        guard let handle = try? FileHandle(forWritingTo: file) else { return }
+        _ = try? handle.seekToEnd()
+        try? handle.write(contentsOf: data)
+        try? handle.close()
+    }
+    #else
+    func log(_ text: String) {}
+    func agentReady() {}
+    #endif
+}

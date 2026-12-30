@@ -5,3 +5,5 @@ build/
 App/Resources/vm/
 App/Resources/qemu/
 image/out/
+App/Info.plist
+Widget/Info.plist

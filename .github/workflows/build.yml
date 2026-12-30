@@ -1,0 +1,87 @@
+name: Aplikacja
+on:
+  push:
+    paths: [App/**, Shared/**, Widget/**, project.yml, scripts/**, .github/workflows/build.yml]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: app-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  GH_TOKEN: ${{ github.token }}
+jobs:
+  ipa:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: bash scripts/fetch_deps.sh iphoneos
+      - name: Obraz Alpine
+        run: |
+          mkdir -p App/Resources/vm
+          gh release download image -p vm.tar.gz -O vm.tar.gz && tar -xzf vm.tar.gz -C App/Resources/vm || echo "::warning::brak obrazu"
+          ls -lh App/Resources/vm
+      - run: xcodegen generate
+      - name: Kompilacja
+        run: |
+          set -o pipefail
+          xcodebuild -project Halny.xcodeproj -scheme Halny -configuration Release -destination 'generic/platform=iOS' \
+            -derivedDataPath build -skipPackagePluginValidation CURRENT_PROJECT_VERSION=${{ github.run_number }} \
+            MARKETING_VERSION=1.0.${{ github.run_number }} CODE_SIGNING_ALLOWED=NO build 2>&1 | tee build.log | grep -E 'error|BUILD' | sort -u
+      - name: Błędy
+        if: failure()
+        run: grep -E 'error:|BUILD FAILED' build.log | sort -u | head -60
+      - name: IPA
+        run: |
+          test -s App/Resources/vm/disk.qcow2
+          mkdir Payload && cp -R build/Build/Products/Release-iphoneos/Halny.app Payload/
+          for f in qemu-aarch64-softmmu llama; do otool -l "Payload/Halny.app/Frameworks/$f.framework/$f" | grep -A3 LC_BUILD_VERSION; done
+          plutil -p Payload/Halny.app/Info.plist | grep -E 'Bundle(Id|Version|Short)|Live|Background'
+          ls Payload/Halny.app Payload/Halny.app/Frameworks Payload/Halny.app/PlugIns
+          zip -qr Halny.ipa Payload && ls -lh Halny.ipa
+      - uses: actions/upload-artifact@v4
+        with: {name: ipa, path: Halny.ipa, compression-level: 0}
+
+  simulator:
+    runs-on: macos-26
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen
+      - run: bash scripts/fetch_deps.sh iphonesimulator
+      - name: Obraz i model
+        run: |
+          mkdir -p App/Resources/vm
+          gh release download image -p vm.tar.gz -O vm.tar.gz && tar -xzf vm.tar.gz -C App/Resources/vm
+          curl -fsSLo model.gguf https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf
+      - run: xcodegen generate
+      - name: Kompilacja
+        run: |
+          set -o pipefail
+          xcodebuild -project Halny.xcodeproj -scheme Halny -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build -skipPackagePluginValidation ARCHS=arm64 CODE_SIGN_IDENTITY=- build 2>&1 | tee build.log | grep -E 'error|BUILD' | sort -u
+      - name: Test
+        run: bash scripts/simtest.sh build/Build/Products/Debug-iphonesimulator/Halny.app model.gguf
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: {name: simulator, path: shots}
+
+  release:
+    needs: [ipa, simulator]
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: ipa}
+      - name: Wydanie i źródło SideStore
+        run: |
+          V=1.0.${{ github.run_number }}
+          jq -n --arg r "$GITHUB_REPOSITORY" --arg v "$V" --arg d "$(date -u +%FT%TZ)" --argjson s "$(stat -c%s Halny.ipa)" '
+            ("https://github.com/"+$r+"/releases/download/v"+$v+"/Halny.ipa") as $url |
+            {name:"Halny", identifier:"dev.halny.source", apps:[{name:"Halny", bundleIdentifier:"dev.halny.app",
+              developerName:($r|split("/")[0]), subtitle:"Alpine Linux VM", localizedDescription:"Alpine Linux w QEMU z JIT, terminalem i lokalnym AI. Wymaga StikDebug.",
+              iconURL:("https://raw.githubusercontent.com/"+$r+"/main/icon.png"), tintColor:"5AD7E6",
+              versions:[{version:$v,date:$d,size:$s,downloadURL:$url,minOSVersion:"26.0"}]}], news:[]}' > source.json
+          gh release create "v$V" Halny.ipa source.json --latest --title "Halny $V" --notes "Niepodpisany IPA do SideStore lub AltStore. Wymaga iOS 26 i StikDebug."
