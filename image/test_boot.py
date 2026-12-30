@@ -6,6 +6,9 @@ OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
 PORT, TOKEN = 18434, "testtoken"
 
 
+PROC = None
+
+
 class API(BaseHTTPRequestHandler):
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
@@ -46,6 +49,8 @@ class Chan:
             m = re.search(pat.encode(), self.buf[since:])
             if m:
                 return m
+            if PROC and PROC.poll() is not None:
+                raise SystemExit(f"QEMU zakończyło pracę: {PROC.returncode}")
             time.sleep(0.1)
         raise SystemExit(f"TIMEOUT czekając na {pat!r}; koniec bufora:\n{self.buf[-3000:].decode(errors='replace')}")
 
@@ -56,20 +61,21 @@ class Chan:
 
 
 def start(extra=()):
+    global PROC
     con = [Chan() for _ in range(4)]
     ctl, mon = Chan(), Chan()
     chans = con + [ctl, mon]
     a = ["qemu-system-aarch64", "-nodefaults", "-display", "none", "-no-user-config",
          "-machine", "virt,gic-version=3", "-cpu", "cortex-a76", "-accel", "tcg,thread=multi,tb-size=256",
          "-smp", "4", "-m", "768", "-bios", f"{OUT}/efi.fd",
-         "-drive", "if=none,id=hd0,node-name=hd0,file=/tmp/test.qcow2,format=qcow2,discard=unmap,detect-zeroes=unmap",
+         "-drive", "if=none,id=hd0,file=/tmp/test.qcow2,format=qcow2,discard=unmap,detect-zeroes=unmap",
          "-device", "virtio-blk-pci,drive=hd0", "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0,romfile=",
          "-device", "virtio-rng-pci", "-serial", "file:/tmp/boot.log", "-device", "virtio-serial-pci", "-no-shutdown"]
     for i, c in enumerate(con):
         a += ["-chardev", f"socket,id=con{i},fd={c.child.fileno()}", "-device", f"virtconsole,chardev=con{i}"]
     a += ["-chardev", f"socket,id=ctl,fd={ctl.child.fileno()}", "-device", "virtserialport,chardev=ctl,name=halny.ctl",
           "-chardev", f"socket,id=mon,fd={mon.child.fileno()}", "-mon", "chardev=mon,mode=control", *extra]
-    p = subprocess.Popen(a, pass_fds=[c.child.fileno() for c in chans])
+    PROC = p = subprocess.Popen(a, pass_fds=[c.child.fileno() for c in chans])
     mon.send('{"execute":"qmp_capabilities"}\n')
     return p, con, ctl, mon
 
@@ -119,7 +125,7 @@ try:
         con[0].run("X=pamiec42; echo ustawione$((1+1))", r"ustawione2")
         qmp(mon, "stop"); t = time.time(); hmp(mon, "savevm halny"); print(f"savevm {time.time()-t:.1f} s")
         p.kill(); p.wait()
-        t = time.time(); p, con, ctl, mon = start(["-loadvm", "halny"])
+        t = time.time(); p, con, ctl, mon = start(["-loadvm", "halny", "-S"]); qmp(mon, "cont")
         con[0].run("echo wynik:$X", r"wynik:pamiec42"); print(f"wznowienie {time.time()-t:.1f} s")
         hmp(mon, "delvm halny")
         ctl.send(f"time {int(time.time())}\n")

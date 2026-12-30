@@ -151,7 +151,7 @@ final class VMController {
             "-machine", "virt-10.0,gic-version=3", "-cpu", "cortex-a76", "-accel", accel,
             "-smp", "\(config.cpus)", "-m", "\(config.memoryMB)",
             "-bios", VMFiles.firmware.path,
-            "-drive", "if=none,id=hd0,node-name=hd0,file=\(VMFiles.disk.path),format=qcow2,discard=unmap,detect-zeroes=unmap",
+            "-drive", "if=none,id=hd0,file=\(VMFiles.disk.path),format=qcow2,discard=unmap,detect-zeroes=unmap",
             "-device", "virtio-blk-pci,drive=hd0",
             "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0,romfile=",
             "-device", "virtio-rng-pci",
