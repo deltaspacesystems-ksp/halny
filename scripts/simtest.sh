@@ -20,6 +20,28 @@ finish() {
 trap finish EXIT
 run() { SIMCTL_CHILD_HALNY_TAB=$1 SIMCTL_CHILD_HALNY_AUTOTEST=$2 xcrun simctl launch --terminate-running-process "$UDID" $ID; }
 await() { for _ in $(seq "$2"); do grep -qaE "$1" "$LOG" 2>/dev/null && { echo "OK: $1"; return; }; sleep 1; done; echo "TIMEOUT: $1"; return 1; }
+# Powód zniknięcia procesu, a potem ten sam zapis bez modelu AI, pod debuggerem.
+diagnose() {
+    pgrep -x Halny || echo "proces Halny nie żyje"
+    echo "== log systemu"
+    xcrun simctl spawn "$UDID" log show --last 3m --style compact --predicate \
+        '(process == "SpringBoard" OR process == "runningboardd" OR process == "launchd_sim") AND eventMessage CONTAINS "halny" AND (eventMessage CONTAINS[c] "exit" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "signal" OR eventMessage CONTAINS[c] "crash")' \
+        2>/dev/null | cut -c1-500 | tail -25 || true
+    echo "== raporty"
+    find ~/Library/Logs/DiagnosticReports /Library/Logs/DiagnosticReports -mmin -10 2>/dev/null | while read -r f; do
+        echo "$f"; case $f in *Halny*) cp "$f" shots/;; esac; done || true
+    echo "== powtórka pod lldb"
+    run terminal 'echo DRUGI$((40+2))'
+    await 'DRUGI42' 240 || return 0
+    lldb --batch -p "$(pgrep -x Halny | head -1)" \
+        -o 'process handle -s false -n false -p true SIGUSR1 SIGUSR2 SIGPIPE' -o 'breakpoint set -n exit -n abort' \
+        -o continue -o 'thread info' -o bt -o 'thread backtrace all' -o kill > shots/lldb.txt 2>&1 &
+    sleep 20
+    xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
+    sleep 45
+    pkill -INT lldb || true; sleep 5; pkill lldb || true
+    head -c 9000 shots/lldb.txt
+}
 shot() { xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
 
 run terminal 'uname -a; X=pamiec42; ai "Napisz jedno krótkie zdanie o Tatrach."; echo AI=$? KONIEC$((40+2))'
@@ -34,7 +56,7 @@ xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
 for _ in $(seq 60); do [ -f "$SAVED" ] && break; sleep 1; done
 if [ -f "$SAVED" ]; then echo "OK: stan zapisany"; else
     echo "BŁĄD: stan nie został zapisany"
-    sample "$(pgrep -x Halny | head -1)" 2 -file shots/sample.txt >/dev/null || true
+    diagnose
     exit 1
 fi
 sleep 1; shot background
