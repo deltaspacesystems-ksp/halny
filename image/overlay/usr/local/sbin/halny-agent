@@ -1,0 +1,44 @@
+#!/bin/sh
+# Agent gościa: statystyki dla aplikacji oraz rozmiar terminala, zegar i wyłączanie.
+port=
+for i in 1 2 3 4 5 6 7 8 9 10; do
+    for n in /sys/class/virtio-ports/*/name; do
+        [ -r "$n" ] && [ "$(cat "$n")" = halny.ctl ] && port=/dev/$(basename "$(dirname "$n")")
+    done
+    [ -c "$port" ] && break
+    sleep 1
+done
+[ -c "$port" ] || { echo "halny-agent: brak portu" >&2; exit 1; }
+exec 3<>"$port"
+isnum() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
+
+stats() {
+    pt=0; pi=0; n=0; disk="0 0"
+    while :; do
+        read -r _ u ni s id io irq sirq st _ </proc/stat
+        t=$((u + ni + s + id + io + irq + sirq + st)); i=$((id + io))
+        dt=$((t - pt)); cpu=0
+        [ $dt -gt 0 ] && cpu=$(((dt - (i - pi)) * 100 / dt))
+        pt=$t; pi=$i
+        mt=0; ma=0
+        while read -r k v _; do
+            case "$k" in MemTotal:) mt=$v ;; MemAvailable:) ma=$v; break ;; esac
+        done </proc/meminfo
+        [ $((n % 10)) -eq 0 ] && disk=$(df -k / | awk 'NR==2{print $3, $2}')
+        n=$((n + 1))
+        read -r up _ </proc/uptime
+        read -r load _ </proc/loadavg
+        echo "stat $cpu $((mt - ma)) $mt $disk ${up%.*} $load" >&3 || exit 0
+        sleep 2
+    done
+}
+echo "hello $(cat /etc/alpine-release) $(uname -r)" >&3
+stats &
+while read -r cmd a b c <&3; do
+    case "$cmd" in
+        size) isnum "$a" && isnum "$b" && isnum "$c" && stty -F "/dev/hvc$a" cols "$b" rows "$c" 2>/dev/null ;;
+        time) isnum "$a" && date -s "@$a" >/dev/null 2>&1 ;;
+        poweroff) sync; poweroff ;;
+        ping) echo "hello $(cat /etc/alpine-release) $(uname -r)" >&3 ;;
+    esac
+done

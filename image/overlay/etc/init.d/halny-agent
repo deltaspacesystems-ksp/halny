@@ -1,0 +1,6 @@
+#!/sbin/openrc-run
+description="Agent aplikacji Halny"
+supervisor=supervise-daemon
+command=/usr/local/sbin/halny-agent
+respawn_delay=2
+depend() { need dev; after bootmisc; }

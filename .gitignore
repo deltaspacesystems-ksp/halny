@@ -1,0 +1,7 @@
+Vendor/
+build/
+*.xcodeproj
+*.ipa
+App/Resources/vm/
+App/Resources/qemu/
+image/out/

@@ -1,0 +1,36 @@
+#!/bin/sh
+# Pyta model działający natywnie na GPU iPhone'a (przez API hosta).
+# Użycie: ai "pytanie"        albo:  cat plik | ai "podsumuj to"
+set -u
+. /etc/profile.d/halny.sh
+if [ -z "${OPENAI_BASE_URL:-}" ]; then echo "ai: brak konfiguracji hosta" >&2; exit 1; fi
+prompt="$*"
+if [ ! -t 0 ]; then
+    input=$(head -c 24000)
+    [ -n "$input" ] && prompt="$prompt
+
+$input"
+fi
+if [ -z "$prompt" ]; then
+    echo 'Użycie: ai "pytanie"   |   polecenie | ai "wyjaśnij"' >&2; exit 2
+fi
+err=$(mktemp); trap 'rm -f "$err"' EXIT
+jq -n --arg p "$prompt" '{model:"local",stream:true,messages:[{role:"user",content:$p}]}' |
+curl -sSN --no-buffer --max-time 900 "$OPENAI_BASE_URL/chat/completions" \
+    -H "Authorization: Bearer $OPENAI_API_KEY" -H 'Content-Type: application/json' --data-binary @- 2>"$err" |
+{
+    ok=0
+    while IFS= read -r line; do
+        line=${line%"$(printf '\r')"}
+        case "$line" in
+            'data: [DONE]') ok=1; break ;;
+            'data: '*) ok=1; printf '%s' "${line#data: }" | jq -j '.choices[0].delta.content // .error.message // empty' ;;
+            '{'*) printf '%s' "$line" | jq -r '.error.message // empty' >&2; exit 1 ;;
+        esac
+    done
+    echo
+    [ "$ok" = 1 ]
+}
+rc=$?
+[ -s "$err" ] && cat "$err" >&2
+exit $rc
