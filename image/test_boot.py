@@ -116,7 +116,7 @@ try:
         con[0].run("rc-status --crashed; echo crashed=$?", r"crashed=1")
         print("konsole, rozmiar, ai, sieć i apk: OK")
 
-        con[0].run("btrfs subvolume list / | grep -c @", r"\n4\r")
+        con[0].run("btrfs subvolume list / | grep -c @", r"[\r\n]4\r")
         con[0].run("grep -E ' (/|/boot) ' /proc/mounts", r"btrfs[\s\S]*vfat")
         con[0].run("apk fix linux-virt >/dev/null 2>&1; echo kernel=$?", r"kernel=0", 180)
         print("btrfs, ESP i przeinstalowanie jądra: OK")
@@ -133,8 +133,8 @@ try:
         # Wyłączenie z zewnątrz i ponowny start w tym samym procesie.
         ctl.send("poweroff\n"); mon.wait(r'"SHUTDOWN"')
         time.sleep(1); print("status:", qmp(mon, "query-status")["status"])
-        n = len(ctl.buf); qmp(mon, "system_reset"); qmp(mon, "cont")
-        ctl.wait(r"hello ", 120, n); con[0].run("echo znow$((1+1))", r"znow2"); print("restart w procesie: OK")
+        n = len(ctl.buf); m = len(con[0].buf); qmp(mon, "system_reset"); qmp(mon, "cont")
+        ctl.wait(r"hello ", 120, n); con[0].wait(r"❯", 60, m); con[0].run("echo znow$((1+1))", r"znow2"); print("restart w procesie: OK")
 finally:
     p.kill()
     sys.stdout.flush()
