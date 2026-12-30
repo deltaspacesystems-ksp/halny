@@ -8,6 +8,7 @@ final class Autotest {
     private let commands = ProcessInfo.processInfo.environment["HALNY_AUTOTEST"]
     private let file = URL.documentsDirectory.appending(path: "autotest.log")
     private var ran = false
+    private var prompt = false
 
     func log(_ text: String) {
         guard commands != nil else { return }
@@ -18,9 +19,17 @@ final class Autotest {
         guard let commands, !ran, let session = VMController.shared.sessions.first else { return }
         ran = true
         log("agent")
-        session.tap = { [weak self] in self?.append(Data($0)) }
+        session.tap = { [weak self] in
+            self?.append(Data($0))
+            if String(decoding: $0, as: UTF8.self).contains("❯") { self?.prompt = true }
+        }
         Task {
-            try? await Task.sleep(for: .seconds(5))
+            // Enter wywołuje znak zachęty także po wznowieniu zapisanego stanu.
+            while !prompt {
+                try? await Task.sleep(for: .seconds(2))
+                session.type("\r")
+            }
+            try? await Task.sleep(for: .seconds(2))
             session.type(commands + "\r")
         }
     }
