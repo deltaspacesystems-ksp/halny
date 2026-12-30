@@ -35,9 +35,8 @@ stats() {
 # Zapis stanu wymaga pustej karty, więc na ten czas odłączamy sterownik, o ile nikt z niej nie korzysta.
 DRV=/sys/bus/virtio/drivers/virtio_gpu
 gpu_off() {
-    for l in /proc/[0-9]*/fd/*; do
-        case "$(readlink "$l" 2>/dev/null)" in /dev/dri/*) echo "gpu busy" >&3; return ;; esac
-    done
+    # Jedno ls zamiast readlink dla każdego pliku: w tle liczy się każda sekunda.
+    if ls -l /proc/[0-9]*/fd 2>/dev/null | grep -q ' -> /dev/dri/'; then echo "gpu busy" >&3; return; fi
     for d in "$DRV"/virtio*; do
         [ -e "$d" ] || continue
         basename "$d" >/run/halny.gpu

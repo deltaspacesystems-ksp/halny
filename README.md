@@ -8,6 +8,7 @@
 - **JIT:** TCG tłumaczy kod gościa na kod ARM64 telefonu. JIT odblokowuje [StikDebug](https://github.com/StikDebug/StikDebug).
 - **Terminal:** cztery konsole i konsola rozruchu z menu Limine, motywy, szklany pasek klawiszy.
 - **AI na GPU:** model GGUF działa w aplikacji przez Metal, a w Alpine jest dostępny jako `ai "pytanie"` i API zgodne z OpenAI.
+- **GPU w Alpine (eksperymentalne):** po włączeniu w ustawieniach programy w maszynie widzą kartę Vulkan (virtio-gpu z Venus, przez MoltenVK lub KosmicKrisp).
 - **Live Activity:** obciążenie, pamięć i pauza na ekranie blokady oraz w Dynamic Island.
 - **Zapis stanu:** po wyjściu z aplikacji RAM maszyny trafia na dysk, więc wracasz do tych samych procesów.
 
@@ -21,10 +22,22 @@ Wymagany jest iOS 26 lub nowszy. Aplikacji nie da się wydać w App Store, bo Ap
 
 ## Ograniczenia
 
-- Automatyczne testy obejmują symulator iOS. JIT przez StikDebug i model na GPU nie były jeszcze sprawdzone na prawdziwym urządzeniu.
-- GPU nie jest widoczne wewnątrz maszyny. Obliczenia modelu wykonuje aplikacja, a nie Alpine.
-- iOS blokuje GPU w tle, więc `ai` działa tylko, gdy Halny jest na ekranie.
+- Automatyczne testy obejmują symulator iOS. JIT przez StikDebug, model na GPU i GPU w Alpine nie były jeszcze sprawdzone na prawdziwym urządzeniu. KosmicKrisp nie był sprawdzony wcale.
+- iOS blokuje GPU w tle, więc `ai` i programy z Vulkanem działają tylko, gdy Halny jest na ekranie.
+- Stanu maszyny nie da się zapisać, gdy jakiś program używa GPU w Alpine. Wtedy maszyna tylko się wstrzymuje.
 - Bez opcji „Działaj w tle” iOS usypia maszynę po wyjściu z aplikacji.
+
+## GPU w Alpine
+
+Wybierz sterownik w ustawieniach, wyłącz maszynę i otwórz aplikację ponownie. Potem w Alpine:
+
+```sh
+vulkaninfo --summary
+apk add llama.cpp llama-bench libggml-vulkan
+llama-bench -m model.gguf -ngl 99
+```
+
+W maszynie utworzonej w wersji 1.0.8 lub starszej najpierw wpisz `apk add mesa-vulkan-virtio vulkan-loader vulkan-tools`. Jej agent nie umie odłączyć karty, więc z włączonym GPU stan nie będzie zapisywany.
 
 ## Dysk maszyny
 
@@ -47,4 +60,4 @@ Lokalnie na Macu: `brew install xcodegen`, `scripts/fetch_deps.sh iphoneos`, roz
 
 ## Licencje
 
-Kod Halnego jest na licencji GPL-2.0. Aplikacja zawiera QEMU 10.0.12 z łatkami [UTM](https://github.com/utmapp/UTM) (GPL-2.0), [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) i [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT). Źródła QEMU i łatki są w wydaniu [`deps-1`](https://github.com/deltaspacesystems-ksp/halny/releases/tag/deps-1). Halny nie jest powiązany z projektami Alpine Linux ani UTM.
+Kod Halnego jest na licencji GPL-2.0. Aplikacja zawiera QEMU 10.0.12 z łatkami [UTM](https://github.com/utmapp/UTM) (GPL-2.0), [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) i [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm) (MIT), a do obsługi GPU [MoltenVK](https://github.com/KhronosGroup/MoltenVK) (Apache-2.0), [ANGLE](https://chromium.googlesource.com/angle/angle) (BSD-3-Clause), [virglrenderer](https://gitlab.freedesktop.org/virgl/virglrenderer) (MIT) i KosmicKrisp z [Mesy](https://gitlab.freedesktop.org/mesa/mesa) (MIT). Źródła QEMU i łatki są w wydaniu [`deps-1`](https://github.com/deltaspacesystems-ksp/halny/releases/tag/deps-1). Halny nie jest powiązany z projektami Alpine Linux ani UTM.
