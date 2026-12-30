@@ -46,15 +46,23 @@ struct SettingsScreen: View {
             }
             Stepper("Rdzenie: \(settings.cpus)", value: $settings.cpus, in: 1...AppSettings.maxCPUs)
             Toggle("Uruchamiaj po otwarciu", isOn: $settings.autoStart)
+            Picker("GPU w Alpine", selection: $settings.gpu) {
+                ForEach(GPUDriver.allCases) { Text($0.name).tag($0) }
+            }
         } header: { Text("Maszyna") } footer: {
-            Text("Zmiany RAM i rdzeni działają po wyłączeniu maszyny i ponownym otwarciu aplikacji.")
+            Text("""
+            Zmiany działają po wyłączeniu maszyny i ponownym otwarciu aplikacji.
+
+            GPU w Alpine jest eksperymentalne i udostępnia programom Vulkan. Z włączonym GPU nie da się zapisać stanu, \
+            więc gdy iOS zamknie aplikację, Alpine uruchomi się od nowa.
+            """)
         }
     }
 
     private var background: some View {
         Section {
             Toggle("Działaj w tle", isOn: $settings.keepAlive)
-            Toggle("Zapisuj stan przy wyjściu", isOn: $settings.autoSave).disabled(settings.keepAlive)
+            Toggle("Zapisuj stan przy wyjściu", isOn: $settings.autoSave).disabled(settings.keepAlive || settings.gpu != .off)
             Toggle("Live Activity", isOn: $settings.liveActivity)
         } header: { Text("Praca w tle") } footer: {
             Text("Działanie w tle utrzymuje maszynę przy życiu kosztem baterii. Model AI działa tylko na pierwszym planie.")

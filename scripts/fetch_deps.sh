@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 REPO=${GITHUB_REPOSITORY:-deltaspacesystems-ksp/halny}
 mkdir -p Vendor
-gh release download deps-1 -R "$REPO" -p "qemu-$1.tar.gz" -O Vendor/qemu.tgz --clobber
+gh release download deps-1 -R "$REPO" -p "qemu-gpu-$1.tar.gz" -O Vendor/qemu.tgz --clobber
 rm -rf Vendor/qemu; mkdir Vendor/qemu; tar -xzf Vendor/qemu.tgz -C Vendor/qemu
 if [ "$1" = iphonesimulator ]; then
     gh release download deps-1 -R "$REPO" -p llama-iphonesimulator.zip -O Vendor/llama.zip --clobber

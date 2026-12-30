@@ -20,7 +20,7 @@ jobs:
       - name: Obraz Alpine
         run: |
           mkdir -p App/Resources/vm
-          gh release download image -p vm.tar.gz -O vm.tar.gz && tar -xzf vm.tar.gz -C App/Resources/vm || echo "::warning::brak obrazu"
+          gh release download image -p ${{ github.ref_name == 'main' && 'vm' || 'vm-gpu' }}.tar.gz -O vm.tar.gz && tar -xzf vm.tar.gz -C App/Resources/vm || echo "::warning::brak obrazu"
           ls -lh App/Resources/vm
       - run: xcodegen generate
       - name: Kompilacja
@@ -53,7 +53,7 @@ jobs:
       - name: Obraz i model
         run: |
           mkdir -p App/Resources/vm
-          gh release download image -p vm.tar.gz -O vm.tar.gz && tar -xzf vm.tar.gz -C App/Resources/vm
+          gh release download image -p ${{ github.ref_name == 'main' && 'vm' || 'vm-gpu' }}.tar.gz -O vm.tar.gz && tar -xzf vm.tar.gz -C App/Resources/vm
           curl -fsSLo model.gguf https://huggingface.co/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_K_M.gguf
       - run: xcodegen generate
       - name: Kompilacja
@@ -63,6 +63,9 @@ jobs:
             -derivedDataPath build -skipPackagePluginValidation ARCHS=arm64 CODE_SIGN_IDENTITY=- build 2>&1 | tee build.log | grep -E 'error|BUILD' | sort -u
       - name: Test
         run: bash scripts/simtest.sh build/Build/Products/Debug-iphonesimulator/Halny.app model.gguf
+      - name: Test GPU w Alpine
+        if: ${{ !cancelled() }}
+        run: bash scripts/simtest_gpu.sh build/Build/Products/Debug-iphonesimulator/Halny.app
       - uses: actions/upload-artifact@v4
         if: always()
         with: {name: simulator, path: shots}

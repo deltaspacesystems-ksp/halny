@@ -25,6 +25,9 @@ targets:
       - path: App/Resources/vm
         type: folder
         buildPhase: resources
+      - path: App/Resources/vulkan
+        type: folder
+        buildPhase: resources
       - Shared
     dependencies:
       - package: SwiftTerm

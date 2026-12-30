@@ -1,8 +1,9 @@
 #!/bin/bash
-# closure.sh SYSROOT DEST — kopiuje qemu-aarch64-softmmu i tylko te frameworki, od których zależy.
+# closure.sh SYSROOT DEST — kopiuje qemu-aarch64-softmmu i sterowniki GPU oraz tylko te frameworki, od których zależą.
 set -euo pipefail
 SRC=$1/Frameworks; DEST=$2; mkdir -p "$DEST"
-queue=(qemu-aarch64-softmmu)
+# ANGLE i sterowniki Vulkan są wczytywane przez dlopen, więc otool ich nie pokaże.
+queue=(qemu-aarch64-softmmu EGL GLESv2 MoltenVK vulkan_kosmickrisp)
 while [ ${#queue[@]} -gt 0 ]; do
     n=${queue[0]}; queue=("${queue[@]:1}")
     [ -d "$DEST/$n.framework" ] && continue

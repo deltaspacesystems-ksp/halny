@@ -34,7 +34,7 @@ jobs:
       - run: mkdir image/out && tar -xzf vm.tar.gz -C image/out && PYTHONUNBUFFERED=1 python3 image/test_boot.py ${{ matrix.suite }}
   publish:
     needs: test
-    if: github.ref == 'refs/heads/main'
+    if: github.ref_name == 'main' || github.ref_name == 'gpu'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -44,4 +44,5 @@ jobs:
         with: {name: vm}
       - run: |
           gh release view image >/dev/null 2>&1 || gh release create image --prerelease --title "Obraz Alpine" --notes "Budowany i testowany z katalogu image/."
-          gh release upload image vm.tar.gz --clobber
+          [ "$GITHUB_REF_NAME" = main ] || mv vm.tar.gz vm-gpu.tar.gz
+          gh release upload image vm*.tar.gz --clobber

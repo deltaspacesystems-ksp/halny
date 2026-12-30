@@ -105,6 +105,7 @@ final class VMController {
             } + [TerminalSession(id: Self.consoleCount, title: "Rozruch", channel: boot, onResize: nil)]
 
             halny_redirect_stderr(VMFiles.log.path)
+            if config.usesGPU { try Self.prepareGPU(config.gpu ?? .off) }
             let args = Self.arguments(config: config, boot: boot, consoles: consoles, control: control, monitor: monitor,
                                       resume: saved != nil)
             let library = Bundle.main.bundlePath + "/Frameworks/qemu-aarch64-softmmu.framework/qemu-aarch64-softmmu"
@@ -138,6 +139,26 @@ final class VMController {
         }
     }
 
+    private static let spiceSocket = "halny.spice"
+
+    /// Ustawia sterownik Vulkan i ANGLE. Musi się wykonać przed wczytaniem QEMU.
+    private static func prepareGPU(_ driver: GPUDriver) throws {
+        guard let icd = Bundle.main.url(forResource: driver.rawValue, withExtension: "json", subdirectory: "vulkan") else {
+            throw HalnyError("Brak sterownika \(driver.name) w aplikacji")
+        }
+        let directory = FileManager.default.temporaryDirectory
+        setenv("VK_DRIVER_FILES", icd.path, 1)
+        setenv("ANGLE_DEFAULT_PLATFORM", "metal", 1)
+        setenv("XDG_RUNTIME_DIR", directory.path, 1)
+        #if targetEnvironment(simulator)
+        setenv("VK_LOADER_DEBUG", "error,warn,driver", 1)
+        setenv("VIRGL_LOG_LEVEL", "debug", 1)
+        #endif
+        // Ścieżka gniazda uniksowego ma limit 104 bajtów, więc podajemy ją względnie.
+        FileManager.default.changeCurrentDirectoryPath(directory.path)
+        try? FileManager.default.removeItem(at: directory.appending(path: spiceSocket))
+    }
+
     private static func arguments(config: MachineConfig, boot: Channel, consoles: [Channel], control: Channel,
                                   monitor: Channel, resume: Bool) -> [String] {
         #if targetEnvironment(simulator)
@@ -167,6 +188,11 @@ final class VMController {
             "-device", "virtserialport,chardev=ctl,name=halny.ctl",
             "-chardev", "socket,id=mon,fd=\(monitor.guestFD)", "-mon", "chardev=mon,mode=control",
         ]
+        if config.usesGPU {
+            // Karta wymaga wyjścia z OpenGL. Do gniazda SPICE nikt się nie łączy, służy tylko temu wyjściu.
+            args += ["-spice", "unix=on,addr=\(spiceSocket),disable-ticketing=on,gl=on",
+                     "-device", "virtio-gpu-gl-pci,hostmem=4G,blob=true,venus=true"]
+        }
         if resume { args += ["-incoming", "file:\(VMFiles.state.path)", "-S"] }
         return args
     }
@@ -273,7 +299,10 @@ final class VMController {
     }
 
     func enterBackground() {
-        guard phase == .running, !AppSettings.shared.keepAlive, AppSettings.shared.autoSave else { return }
+        guard phase == .running, !AppSettings.shared.keepAlive else { return }
+        // iOS odrzuca polecenia GPU z tła, a stanu karty nie da się zapisać, więc tylko wstrzymujemy maszynę.
+        let pauseOnly = activeConfig?.usesGPU ?? false
+        guard pauseOnly || AppSettings.shared.autoSave else { return }
         suspendedForBackground = true
         var token = UIBackgroundTaskIdentifier.invalid
         token = UIApplication.shared.beginBackgroundTask(withName: "Zapis stanu VM") {
@@ -284,7 +313,7 @@ final class VMController {
         Autotest.shared.heartbeat()
         Autotest.shared.log("save: start, zadanie \(token != .invalid)")
         backgroundTask = Task {
-            _ = await saveState()
+            if pauseOnly { await run { try await $0.execute("stop") } } else { _ = await saveState() }
             if token != .invalid { UIApplication.shared.endBackgroundTask(token) }
         }
     }

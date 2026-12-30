@@ -11,6 +11,22 @@ struct PortForward: Codable, Identifiable, Hashable {
 struct MachineConfig: Codable, Equatable {
     var memoryMB: Int
     var cpus: Int
+    /// Brak pola w starszym zapisie oznacza wyłączone GPU.
+    var gpu: GPUDriver?
+    var usesGPU: Bool { gpu != nil && gpu != .off }
+}
+
+/// Sterownik, który zamienia polecenia Vulkana z Alpine na Metal.
+enum GPUDriver: String, Codable, CaseIterable, Identifiable {
+    case off, moltenVK, kosmicKrisp
+    var id: String { rawValue }
+    var name: String {
+        switch self {
+        case .off: "Wyłączone"
+        case .moltenVK: "MoltenVK"
+        case .kosmicKrisp: "KosmicKrisp"
+        }
+    }
 }
 
 @MainActor
@@ -21,6 +37,7 @@ final class AppSettings {
 
     var memoryMB: Int { didSet { defaults.set(memoryMB, forKey: "memoryMB") } }
     var cpus: Int { didSet { defaults.set(cpus, forKey: "cpus") } }
+    var gpu: GPUDriver { didSet { defaults.set(gpu.rawValue, forKey: "gpu") } }
     var autoStart: Bool { didSet { defaults.set(autoStart, forKey: "autoStart") } }
     var keepAlive: Bool { didSet { defaults.set(keepAlive, forKey: "keepAlive") } }
     var autoSave: Bool { didSet { defaults.set(autoSave, forKey: "autoSave") } }
@@ -38,7 +55,7 @@ final class AppSettings {
     static var deviceMemoryMB: Int { Int(ProcessInfo.processInfo.physicalMemory >> 20) }
     static var memoryChoices: [Int] { [512, 768, 1024, 1536, 2048, 3072, 4096].filter { $0 <= max(512, deviceMemoryMB / 2) } }
 
-    var machine: MachineConfig { MachineConfig(memoryMB: memoryMB, cpus: cpus) }
+    var machine: MachineConfig { MachineConfig(memoryMB: memoryMB, cpus: cpus, gpu: gpu) }
     var theme: TerminalTheme { TerminalTheme.all.first { $0.id == themeID } ?? TerminalTheme.all[0] }
 
     private init() {
@@ -50,6 +67,10 @@ final class AppSettings {
         ])
         memoryMB = d.integer(forKey: "memoryMB")
         cpus = d.integer(forKey: "cpus")
+        gpu = GPUDriver(rawValue: d.string(forKey: "gpu") ?? "") ?? .off
+        #if targetEnvironment(simulator)
+        if let forced = ProcessInfo.processInfo.environment["HALNY_GPU"].flatMap(GPUDriver.init) { gpu = forced }
+        #endif
         autoStart = d.bool(forKey: "autoStart")
         keepAlive = d.bool(forKey: "keepAlive")
         autoSave = d.bool(forKey: "autoSave")

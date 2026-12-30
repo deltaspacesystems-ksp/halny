@@ -44,7 +44,8 @@ mount -t proc proc "$ROOT/proc"; mount --bind /dev "$ROOT/dev"
 guest() { chroot "$ROOT" /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin HOME=/root "$@"; }
 guest apk update
 guest apk add alpine-base openrc btrfs-progs dosfstools coreutils bash curl jq nano git htop \
-    openssh-client-default python3 ca-certificates limine linux-virt
+    openssh-client-default python3 ca-certificates limine linux-virt \
+    mesa-vulkan-virtio vulkan-loader vulkan-tools
 KREL=$(ls "$ROOT/lib/modules" | head -1)
 guest mkinitfs -o /boot/initramfs-virt "$KREL"
 cp -r overlay/. "$ROOT/"
