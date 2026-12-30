@@ -53,8 +53,8 @@ struct SettingsScreen: View {
             Text("""
             Zmiany działają po wyłączeniu maszyny i ponownym otwarciu aplikacji.
 
-            GPU w Alpine jest eksperymentalne i udostępnia programom Vulkan. Z włączonym GPU nie da się zapisać stanu, \
-            więc gdy iOS zamknie aplikację, Alpine uruchomi się od nowa.
+            GPU w Alpine jest eksperymentalne i udostępnia programom Vulkan. Jeśli przy wyjściu z aplikacji \
+            jakiś program używa GPU, maszyna tylko się wstrzyma i jej stan nie zostanie zapisany.
             """)
         }
     }
@@ -62,7 +62,7 @@ struct SettingsScreen: View {
     private var background: some View {
         Section {
             Toggle("Działaj w tle", isOn: $settings.keepAlive)
-            Toggle("Zapisuj stan przy wyjściu", isOn: $settings.autoSave).disabled(settings.keepAlive || settings.gpu != .off)
+            Toggle("Zapisuj stan przy wyjściu", isOn: $settings.autoSave).disabled(settings.keepAlive)
             Toggle("Live Activity", isOn: $settings.liveActivity)
         } header: { Text("Praca w tle") } footer: {
             Text("Działanie w tle utrzymuje maszynę przy życiu kosztem baterii. Model AI działa tylko na pierwszym planie.")

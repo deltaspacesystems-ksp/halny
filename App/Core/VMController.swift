@@ -39,6 +39,7 @@ final class VMController {
     @ObservationIgnored private var appliedForwards: Set<String> = []
     @ObservationIgnored private var backgroundTask: Task<Void, Never>?
     @ObservationIgnored private var suspendedForBackground = false
+    @ObservationIgnored private var gpuReply: String?
 
     private init() {}
 
@@ -129,6 +130,7 @@ final class VMController {
                 while try await qmp.status("query-status") == "inmigrate" { try await Task.sleep(for: .milliseconds(50)) }
                 try? FileManager.default.removeItem(at: VMFiles.state)
                 try await qmp.execute("cont")
+                sendControl("gpu on")
                 sendControl("ping")
             }
             startedAt = .now
@@ -298,11 +300,22 @@ final class VMController {
         hasSavedState = false
     }
 
+    /// Prosi agenta o odłączenie karty. Zwraca false, gdy jakiś program jej używa: wtedy zapis zabiłby jego obliczenia.
+    private func detachGPU() async -> Bool {
+        guard agentReady else { return false }
+        gpuReply = nil
+        sendControl("gpu off")
+        for _ in 0..<60 where gpuReply == nil { try? await Task.sleep(for: .milliseconds(100)) }
+        Autotest.shared.log("gpu: \(gpuReply ?? "brak odpowiedzi")")
+        return gpuReply == "off"
+    }
+
     func enterBackground() {
         guard phase == .running, !AppSettings.shared.keepAlive else { return }
-        // iOS odrzuca polecenia GPU z tła, a stanu karty nie da się zapisać, więc tylko wstrzymujemy maszynę.
-        let pauseOnly = activeConfig?.usesGPU ?? false
-        guard pauseOnly || AppSettings.shared.autoSave else { return }
+        // iOS odrzuca polecenia GPU z tła, więc z kartą zawsze wstrzymujemy maszynę.
+        let usesGPU = activeConfig?.usesGPU ?? false
+        let autoSave = AppSettings.shared.autoSave
+        guard usesGPU || autoSave else { return }
         suspendedForBackground = true
         var token = UIBackgroundTaskIdentifier.invalid
         token = UIApplication.shared.beginBackgroundTask(withName: "Zapis stanu VM") {
@@ -313,7 +326,9 @@ final class VMController {
         Autotest.shared.heartbeat()
         Autotest.shared.log("save: start, zadanie \(token != .invalid)")
         backgroundTask = Task {
-            if pauseOnly { await run { try await $0.execute("stop") } } else { _ = await saveState() }
+            var canSave = autoSave
+            if canSave, usesGPU { canSave = await detachGPU() }
+            if canSave { _ = await saveState() } else { await run { try await $0.execute("stop") } }
             if token != .invalid { UIApplication.shared.endBackgroundTask(token) }
         }
     }
@@ -327,6 +342,7 @@ final class VMController {
                 suspendedForBackground = false
                 discardSavedState()
                 await run { try await $0.execute("cont") }
+                if activeConfig?.usesGPU == true { sendControl("gpu on") }
             }
             sendControl("time \(Int(Date.now.timeIntervalSince1970))")
         }
@@ -402,6 +418,8 @@ final class VMController {
                 sendControl("ai \(AIServer.port) \(AppSettings.shared.apiToken)")
                 sessions.forEach { $0.reportSize() }
                 Autotest.shared.agentReady()
+            } else if parts.first == "gpu", parts.count == 2 {
+                gpuReply = parts[1]
             } else if parts.first == "stat", parts.count >= 8 {
                 stats = GuestStats(cpu: Int(parts[1]) ?? 0, memoryUsedKB: Int(parts[2]) ?? 0, memoryTotalKB: Int(parts[3]) ?? 0,
                                    diskUsedKB: Int(parts[4]) ?? 0, diskTotalKB: Int(parts[5]) ?? 0,

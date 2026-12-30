@@ -12,6 +12,9 @@ while [ ${#queue[@]} -gt 0 ]; do
         [ "$d" = "$n" ] || queue+=("$d")
     done
 done
+# Zapis stanu z GPU szuka tego symbolu w tablicy symboli (HalnyCore.c).
+nm "$DEST/qemu-aarch64-softmmu.framework/qemu-aarch64-softmmu" | grep -c ' _migration_blockers$' >/dev/null || {
+    echo "brak symbolu _migration_blockers" >&2; exit 1; }
 if otool -L "$DEST"/*.framework/* 2>/dev/null | grep -E '^\s' | grep -vE '@rpath/|/usr/lib/|/System/'; then
     echo "nierozwiązane zależności" >&2; exit 1
 fi

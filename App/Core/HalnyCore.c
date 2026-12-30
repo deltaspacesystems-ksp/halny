@@ -1,6 +1,8 @@
 #include "HalnyCore.h"
 #include <dlfcn.h>
 #include <fcntl.h>
+#include <mach-o/loader.h>
+#include <mach-o/nlist.h>
 #include <mach/mach.h>
 #include <pthread.h>
 #include <signal.h>
@@ -52,10 +54,54 @@ static void on_process_exit(void) {
     }
 }
 
+/// Adres symbolu z tablicy symboli biblioteki, także nieeksportowanego.
+static void *find_symbol(const void *inside, const char *name) {
+    Dl_info info;
+    if (!dladdr(inside, &info)) return NULL;
+    const struct mach_header_64 *header = info.dli_fbase;
+    if (header->magic != MH_MAGIC_64) return NULL;
+    const struct load_command *cmd = (const void *)(header + 1);
+    const struct segment_command_64 *text = NULL, *linkedit = NULL;
+    const struct symtab_command *symtab = NULL;
+    for (uint32_t i = 0; i < header->ncmds; i++) {
+        if (cmd->cmd == LC_SEGMENT_64) {
+            const struct segment_command_64 *segment = (const void *)cmd;
+            if (!strcmp(segment->segname, SEG_TEXT)) text = segment;
+            if (!strcmp(segment->segname, SEG_LINKEDIT)) linkedit = segment;
+        } else if (cmd->cmd == LC_SYMTAB) {
+            symtab = (const void *)cmd;
+        }
+        cmd = (const void *)((const char *)cmd + cmd->cmdsize);
+    }
+    if (!text || !linkedit || !symtab) return NULL;
+    uintptr_t slide = (uintptr_t)header - text->vmaddr;
+    uintptr_t base = slide + linkedit->vmaddr - linkedit->fileoff;
+    const struct nlist_64 *symbols = (const void *)(base + symtab->symoff);
+    const char *strings = (const char *)(base + symtab->stroff);
+    for (uint32_t i = 0; i < symtab->nsyms; i++) {
+        if ((symbols[i].n_type & N_STAB) || (symbols[i].n_type & N_TYPE) != N_SECT) continue;
+        if (!strcmp(strings + symbols[i].n_un.n_strx, name)) return (void *)(slide + symbols[i].n_value);
+    }
+    return NULL;
+}
+
+/// QEMU blokuje zapis stanu, gdy maszyna ma kartę virgl, bo nie umie zapisać jej zasobów.
+/// Agent odłącza sterownik przed zapisem, więc karta jest wtedy pusta i nie ma czego zapisywać.
+/// Zdejmujemy tylko tę jedną blokadę. Jeśli jest jakakolwiek inna, zapis nadal zostanie odrzucony.
+static void allow_idle_gpu_migration(void) {
+    struct blocker { char **error; struct blocker *next; };
+    struct blocker **list = find_symbol((const void *)qemu_init_fn, "_migration_blockers");
+    if (!list || !*list || (*list)->next) return;
+    char **error = (*list)->error;
+    if (error && *error && !strcmp(*error, "virgl is not yet migratable")) *list = NULL;
+}
+
 static void *qemu_main(void *arg) {
     const char *envp[] = {NULL};
     pthread_setname_np("qemu");
     qemu_init_fn(saved_argc, saved_argv, envp);
+    // Tu wątek nadal trzyma główną blokadę QEMU, więc zmiana jest bezpieczna.
+    allow_idle_gpu_migration();
     int status = qemu_main_loop_fn();
     qemu_cleanup_fn(status);
     finished(0);

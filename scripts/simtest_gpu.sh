@@ -20,7 +20,7 @@ finish() {
 }
 trap finish EXIT
 await() { for _ in $(seq "$2"); do grep -qaE "$1" "$LOG" 2>/dev/null && { echo "OK: $1"; return; }; sleep 1; done; echo "TIMEOUT: $1"; return 1; }
-CMD='dmesg | grep -i -e virtio_gpu -e drm; ls /dev/dri; vulkaninfo --summary; echo VK=$? A$((40+2));'
+CMD='dmesg | grep -i -e virtio_gpu -e drm; ls /dev/dri; vulkaninfo --summary; echo VK=$? A$((40+2)); X=pamiec42;'
 CMD+=' M=https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories15M-q4_0.gguf;'
 CMD+=' apk add -q llama.cpp llama-bench ggml-vulkan && curl -fsSLo /tmp/m.gguf $M && llama-bench -m /tmp/m.gguf -ngl 99 -p 32 -n 16 -r 1; echo BENCH=$? B$((40+2))'
 SIMCTL_CHILD_HALNY_TAB=terminal SIMCTL_CHILD_HALNY_GPU=moltenVK SIMCTL_CHILD_HALNY_AUTOTEST=$CMD \
@@ -31,3 +31,19 @@ await 'deviceName.*Venus' 1
 await 'BENCH=0 B42' 400
 await 'Vulkan' 1
 grep -aE 'deviceName|driverName|stories|t/s' "$LOG" || true
+
+launch() { SIMCTL_CHILD_HALNY_TAB=terminal SIMCTL_CHILD_HALNY_GPU=moltenVK SIMCTL_CHILD_HALNY_AUTOTEST=$1 \
+    xcrun simctl launch --terminate-running-process "$UDID" $ID; }
+# Zapis przy wolnej karcie i wznowienie w nowym procesie: pamięć zostaje, a karta wraca i liczy.
+xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
+for _ in $(seq 25); do [ -f "$VM/saved.json" ] && break; sleep 1; done
+[ -f "$VM/saved.json" ] || { echo "BŁĄD: stan z GPU nie został zapisany"; exit 1; }
+echo "OK: stan z GPU zapisany"
+xcrun simctl terminate "$UDID" $ID
+launch 'echo stan:$X; sleep 3; vulkaninfo --summary | grep deviceName; llama-bench -m /tmp/m.gguf -ngl 99 -p 32 -n 16 -r 1; echo PO=$? C$((40+2)); sleep 600 3</dev/dri/renderD128'
+await 'stan:pamiec42' 120
+await 'PO=0 C42' 300
+# Zajęta karta: maszyna ma się tylko wstrzymać.
+sleep 2; xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
+await 'gpu: busy' 20
+sleep 3; [ ! -f "$VM/saved.json" ] && echo "OK: przy zajętej karcie bez zapisu"

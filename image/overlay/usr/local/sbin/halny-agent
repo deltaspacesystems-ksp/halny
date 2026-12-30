@@ -32,6 +32,25 @@ stats() {
         sleep 2
     done
 }
+# Zapis stanu wymaga pustej karty, więc na ten czas odłączamy sterownik, o ile nikt z niej nie korzysta.
+DRV=/sys/bus/virtio/drivers/virtio_gpu
+gpu_off() {
+    for l in /proc/[0-9]*/fd/*; do
+        case "$(readlink "$l" 2>/dev/null)" in /dev/dri/*) echo "gpu busy" >&3; return ;; esac
+    done
+    for d in "$DRV"/virtio*; do
+        [ -e "$d" ] || continue
+        basename "$d" >/run/halny.gpu
+        basename "$d" >"$DRV/unbind" || { echo "gpu busy" >&3; return; }
+    done
+    echo "gpu off" >&3
+}
+gpu_on() {
+    [ -s /run/halny.gpu ] || return
+    cat /run/halny.gpu >"$DRV/bind" 2>/dev/null
+    rm -f /run/halny.gpu
+}
+
 echo "hello $(cat /etc/alpine-release) $(uname -r)" >&3
 stats &
 while read -r cmd a b c <&3; do
@@ -41,6 +60,7 @@ while read -r cmd a b c <&3; do
         ai) isnum "$a" && case "$b" in ''|*[!A-Za-z0-9]*) ;; *)
                 (umask 077; printf 'export OPENAI_BASE_URL=http://10.0.2.2:%s/v1\nexport OPENAI_API_KEY=%s\n' "$a" "$b" >/run/halny.env) ;;
             esac ;;
+        gpu) case "$a" in off) gpu_off ;; on) gpu_on ;; esac ;;
         poweroff) sync; poweroff ;;
         ping) echo "hello $(cat /etc/alpine-release) $(uname -r)" >&3 ;;
     esac
