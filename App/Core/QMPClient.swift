@@ -28,7 +28,12 @@ final class QMPClient {
         }
     }
 
-    /// Polecenie monitora HMP. Każdy tekst w odpowiedzi oznacza błąd (savevm, delvm, hostfwd_add).
+    /// Pole "status" z query-status albo query-migrate.
+    func status(_ command: String) async throws -> String {
+        (try await execute(command) as? [String: Any])?["status"] as? String ?? ""
+    }
+
+    /// Polecenie monitora HMP. Każdy tekst w odpowiedzi oznacza błąd (hostfwd_add).
     func monitor(_ line: String) async throws {
         let reply = try await execute("human-monitor-command", ["command-line": line]) as? String ?? ""
         let text = reply.trimmingCharacters(in: .whitespacesAndNewlines)

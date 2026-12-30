@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Test end-to-end w symulatorze, sterowany z CI zmienną HALNY_AUTOTEST. Na telefonie nic nie robi.
 @MainActor
@@ -12,7 +13,18 @@ final class Autotest {
 
     func log(_ text: String) {
         guard commands != nil else { return }
-        append(Data(("\n@@ " + text + "\n").utf8))
+        append(Data("\n@@ \(Int(Date.now.timeIntervalSince1970 * 1000) % 1_000_000) \(text)\n".utf8))
+    }
+
+    /// Pokazuje, czy iOS nie zamraża głównej kolejki po wyjściu z aplikacji.
+    func heartbeat() {
+        guard commands != nil else { return }
+        Task {
+            for i in 1...12 {
+                try? await Task.sleep(for: .seconds(1))
+                log("puls \(i), tło \(Int(min(UIApplication.shared.backgroundTimeRemaining, 999)))")
+            }
+        }
     }
 
     func agentReady() {
@@ -43,6 +55,7 @@ final class Autotest {
     }
     #else
     func log(_ text: String) {}
+    func heartbeat() {}
     func agentReady() {}
     #endif
 }

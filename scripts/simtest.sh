@@ -23,13 +23,13 @@ await() { for _ in $(seq "$2"); do grep -qaE "$1" "$LOG" 2>/dev/null && { echo "
 # Zapis trwa kilka sekund. Po 20 s zakładamy zawieszenie i zapisujemy stosy wątków.
 diagnose() {
     sample Halny 2 -file shots/sample.txt >/dev/null || echo "proces Halny nie żyje"
-    head -c 60000 shots/sample.txt || true
+    sed -n 1,260p shots/sample.txt || true
 }
 shot() { xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
 
 run terminal 'uname -a; X=pamiec42; ai "Napisz jedno krótkie zdanie o Tatrach."; echo AI=$? KONIEC$((40+2))'
 sleep 6; shot boot
-await '@@ agent' 240
+await '@@ [0-9]+ agent' 240
 await 'aarch64 (Linux|GNU)' 60
 await 'AI=0 KONIEC42' 300
 sleep 2; shot terminal

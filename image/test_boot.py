@@ -123,11 +123,29 @@ try:
     else:
         # Zapis stanu, zimny proces QEMU, wznowienie i dalsze działanie.
         con[0].run("X=pamiec42; echo ustawione$((1+1))", r"ustawione2")
-        qmp(mon, "stop"); t = time.time(); hmp(mon, "savevm halny"); print(f"savevm {time.time()-t:.1f} s")
+        state = "/tmp/stan maszyny.bin"
+
+        def save():
+            qmp(mon, "stop"); t = time.time()
+            qmp(mon, "migrate-set-parameters", **{"max-bandwidth": 1 << 40})
+            qmp(mon, "migrate", uri="file:" + state)
+            while (s := qmp(mon, "query-migrate")["status"]) != "completed":
+                if s in ("failed", "cancelled") or time.time() - t > 60:
+                    raise SystemExit(f"zapis: {s}")
+                time.sleep(0.05)
+            print(f"zapis {time.time()-t:.1f} s, {os.path.getsize(state) >> 20} MB")
+
+        # Powrót do apki po zapisie kontynuuje ten sam proces, a kolejny zapis musi działać.
+        save(); qmp(mon, "cont")
+        con[0].run("echo dalej:$X; date > /root/po-zapisie; sync; echo ok$((1+1))", r"dalej:pamiec42[\s\S]*ok2")
+        os.remove(state); save()
         p.kill(); p.wait()
-        t = time.time(); p, con, ctl, mon = start(["-loadvm", "halny", "-S"]); qmp(mon, "cont")
+        t = time.time(); p, con, ctl, mon = start(["-incoming", "file:" + state, "-S"])
+        while qmp(mon, "query-status")["status"] == "inmigrate":
+            time.sleep(0.05)
+        qmp(mon, "cont")
+        con[0].run("cat /root/po-zapisie; echo plik$?", r"plik0")
         con[0].run("echo wynik:$X", r"wynik:pamiec42"); print(f"wznowienie {time.time()-t:.1f} s")
-        hmp(mon, "delvm halny")
         ctl.send(f"time {int(time.time())}\n")
 
         # Wyłączenie z zewnątrz i ponowny start w tym samym procesie.

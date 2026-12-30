@@ -7,3 +7,4 @@ App/Resources/qemu/
 image/out/
 App/Info.plist
 Widget/Info.plist
+__pycache__/

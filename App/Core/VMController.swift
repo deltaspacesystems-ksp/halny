@@ -125,7 +125,8 @@ final class VMController {
             self.qmp = qmp
             try await qmp.execute("query-status")
             if saved != nil {
-                try? await qmp.monitor("delvm halny")
+                while try await qmp.status("query-status") == "inmigrate" { try await Task.sleep(for: .milliseconds(50)) }
+                try? FileManager.default.removeItem(at: VMFiles.state)
                 try await qmp.execute("cont")
                 sendControl("ping")
             }
@@ -166,7 +167,7 @@ final class VMController {
             "-device", "virtserialport,chardev=ctl,name=halny.ctl",
             "-chardev", "socket,id=mon,fd=\(monitor.guestFD)", "-mon", "chardev=mon,mode=control",
         ]
-        if resume { args += ["-loadvm", "halny", "-S"] }
+        if resume { args += ["-incoming", "file:\(VMFiles.state.path)", "-S"] }
         return args
     }
 
@@ -232,7 +233,7 @@ final class VMController {
 
     // MARK: Tło i zapis stanu
 
-    /// Zapisuje RAM i stan urządzeń w obrazie dysku. Maszyna zostaje wstrzymana.
+    /// Zapisuje RAM i stan urządzeń do pliku mechanizmem migracji QEMU. Maszyna zostaje wstrzymana.
     private func saveState() async -> Bool {
         guard let qmp, let activeConfig else { return false }
         phase = .saving
@@ -241,13 +242,21 @@ final class VMController {
         do {
             try await qmp.execute("stop")
             Autotest.shared.log("save: stop")
-            try await qmp.monitor("savevm halny")
-            Autotest.shared.log("save: savevm")
+            try await qmp.execute("migrate-set-parameters", ["max-bandwidth": 1 << 40])
+            try await qmp.execute("migrate", ["uri": "file:\(VMFiles.state.path)"])
+            while true {
+                let status = try await qmp.status("query-migrate")
+                if status == "completed" { break }
+                if status == "failed" || status == "cancelled" { throw HalnyError("QEMU przerwało zapis") }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            Autotest.shared.log("save: gotowe")
             try JSONEncoder().encode(activeConfig).write(to: VMFiles.savedState, options: .atomic)
             hasSavedState = true
             phase = .paused
             return true
         } catch {
+            try? FileManager.default.removeItem(at: VMFiles.state)
             Autotest.shared.log("save: \(error.localizedDescription)")
             notice = "Nie udało się zapisać stanu: \(error.localizedDescription)"
             phase = .paused
@@ -256,11 +265,11 @@ final class VMController {
     }
 
     /// Po wznowieniu dysk się zmienia, więc stary zapis nie może już zostać użyty.
-    private func discardSavedState() async {
+    private func discardSavedState() {
         guard hasSavedState else { return }
         try? FileManager.default.removeItem(at: VMFiles.savedState)
+        try? FileManager.default.removeItem(at: VMFiles.state)
         hasSavedState = false
-        try? await qmp?.monitor("delvm halny")
     }
 
     func enterBackground() {
@@ -272,6 +281,7 @@ final class VMController {
             UIApplication.shared.endBackgroundTask(token)
             token = .invalid
         }
+        Autotest.shared.heartbeat()
         Autotest.shared.log("save: start, zadanie \(token != .invalid)")
         backgroundTask = Task {
             _ = await saveState()
@@ -286,7 +296,7 @@ final class VMController {
             if suspendedForBackground {
                 await backgroundTask?.value
                 suspendedForBackground = false
-                await discardSavedState()
+                discardSavedState()
                 await run { try await $0.execute("cont") }
             }
             sendControl("time \(Int(Date.now.timeIntervalSince1970))")

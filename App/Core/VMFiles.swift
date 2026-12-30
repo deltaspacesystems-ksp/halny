@@ -5,6 +5,7 @@ enum VMFiles {
     static var disk: URL { directory.appending(path: "disk.qcow2") }
     static var firmware: URL { directory.appending(path: "efi.fd") }
     static var savedState: URL { directory.appending(path: "saved.json") }
+    static var state: URL { directory.appending(path: "state.bin") }
     static var log: URL { URL.cachesDirectory.appending(path: "qemu.log") }
 
     /// Kopiuje dysk i firmware z aplikacji przy pierwszym uruchomieniu.
@@ -28,7 +29,7 @@ enum VMFiles {
 
     static func reset() throws {
         let fm = FileManager.default
-        for url in [savedState, disk, firmware] where fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
+        for url in [savedState, state, disk, firmware] where fm.fileExists(atPath: url.path) { try fm.removeItem(at: url) }
     }
 
     static var diskBytes: Int64 {
