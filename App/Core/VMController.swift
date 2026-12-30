@@ -314,7 +314,7 @@ final class VMController {
     }
 
     /// Wołane, gdy aplikacja traci aktywność, czyli jeszcze przed przejściem do tła.
-    /// Prośba złożona dopiero w tle bywa za późna: iOS zamrażał proces w trakcie zapisu.
+    /// Apple zaleca prosić o czas w tle jak najwcześniej.
     func prepareForBackground() {
         guard phase == .running, !AppSettings.shared.keepAlive else { return }
         requestBackgroundTime()

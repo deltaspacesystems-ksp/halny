@@ -28,12 +28,16 @@ diagnose() {
 }
 shot() { xcrun simctl io "$UDID" screenshot "shots/$1.png"; }
 
+# Spotlight indeksuje model i dysk maszyny. Na maszynie CI jest zbędny.
+sudo mdutil -a -i off >/dev/null 2>&1 || true
+bash scripts/settle.sh 420
 run terminal 'uname -a; X=pamiec42; ai "Napisz jedno krótkie zdanie o Tatrach."; echo AI=$? KONIEC$((40+2))'
 sleep 6; shot boot
 await '@@ [0-9]+ agent' 240
 await 'aarch64 (Linux|GNU)' 60
 await 'AI=0 KONIEC42' 300
 sleep 2; shot terminal
+bash scripts/settle.sh 180
 
 # Wyjście z aplikacji zapisuje stan, a nowy proces go wznawia.
 xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
@@ -48,7 +52,8 @@ xcrun simctl terminate "$UDID" $ID
 run system 'echo stan:$X'
 await 'stan:pamiec42' 120
 sleep 12; shot system
-# Zamrożenie procesu w trakcie zapisu zdarza się rzadko, więc wychodzimy i wracamy kilka razy.
+# Jeden udany zapis mógł być przypadkiem, więc wychodzimy i wracamy kilka razy.
+bash scripts/settle.sh 180
 for i in 1 2 3 4 5; do
     xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
     for _ in $(seq 20); do [ -f "$SAVED" ] && break; sleep 1; done

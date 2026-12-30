@@ -26,6 +26,7 @@ await() { for _ in $(seq "$2"); do grep -qaE "$1" "$LOG" 2>/dev/null && { echo "
 CMD='dmesg | grep -i -e virtio_gpu -e drm; ls /dev/dri; vulkaninfo --summary; echo VK=$? A$((40+2)); X=pamiec42;'
 CMD+=' M=https://huggingface.co/ggml-org/models/resolve/main/tinyllamas/stories15M-q4_0.gguf;'
 CMD+=' apk add -q llama.cpp llama-bench libggml-vulkan && curl -fsSLo /tmp/m.gguf $M && llama-bench -m /tmp/m.gguf -ngl 99 -p 32 -n 16 -r 1; echo BENCH=$? B$((40+2))'
+bash scripts/settle.sh 180
 SIMCTL_CHILD_HALNY_TAB=terminal SIMCTL_CHILD_HALNY_GPU=moltenVK SIMCTL_CHILD_HALNY_AUTOTEST=$CMD \
     xcrun simctl launch --terminate-running-process "$UDID" $ID
 await '@@ [0-9]+ agent' 240
@@ -37,6 +38,7 @@ grep -aE 'deviceName|driverName|stories|t/s' "$LOG" || true
 
 launch() { SIMCTL_CHILD_HALNY_TAB=terminal SIMCTL_CHILD_HALNY_GPU=moltenVK SIMCTL_CHILD_HALNY_AUTOTEST=$1 \
     xcrun simctl launch --terminate-running-process "$UDID" $ID; }
+bash scripts/settle.sh 180
 # Zapis przy wolnej karcie i wznowienie w nowym procesie: pamięć zostaje, a karta wraca i liczy.
 xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
 for _ in $(seq 25); do [ -f "$VM/saved.json" ] && break; sleep 1; done
