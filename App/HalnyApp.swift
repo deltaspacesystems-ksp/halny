@@ -25,7 +25,8 @@ struct HalnyApp: App {
                     LlamaEngine.shared.isForeground = false
                     if AppSettings.shared.keepAlive, VMController.shared.phase == .running { KeepAlive.shared.set(true) }
                     VMController.shared.enterBackground()
-                default: break
+                default:
+                    VMController.shared.prepareForBackground()
                 }
             }
     }

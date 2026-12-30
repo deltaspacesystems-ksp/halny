@@ -40,6 +40,7 @@ final class VMController {
     @ObservationIgnored private var backgroundTask: Task<Void, Never>?
     @ObservationIgnored private var suspendedForBackground = false
     @ObservationIgnored private var gpuReply: String?
+    @ObservationIgnored private var backgroundTime = UIBackgroundTaskIdentifier.invalid
 
     private init() {}
 
@@ -153,6 +154,8 @@ final class VMController {
         setenv("ANGLE_DEFAULT_PLATFORM", "metal", 1)
         setenv("XDG_RUNTIME_DIR", directory.path, 1)
         #if targetEnvironment(simulator)
+        // SimMetalHost pada przy buforach argumentów. To ograniczenie symulatora, na telefonie zostają włączone.
+        setenv("MVK_CONFIG_USE_METAL_ARGUMENT_BUFFERS", "0", 1)
         setenv("VK_LOADER_DEBUG", "error,warn,driver", 1)
         setenv("VIRGL_LOG_LEVEL", "debug", 1)
         #endif
@@ -310,26 +313,42 @@ final class VMController {
         return gpuReply == "off"
     }
 
-    func enterBackground() {
+    /// Wołane, gdy aplikacja traci aktywność, czyli jeszcze przed przejściem do tła.
+    /// Prośba złożona dopiero w tle bywa za późna: iOS zamrażał proces w trakcie zapisu.
+    func prepareForBackground() {
         guard phase == .running, !AppSettings.shared.keepAlive else { return }
+        requestBackgroundTime()
+    }
+
+    private func requestBackgroundTime() {
+        guard backgroundTime == .invalid else { return }
+        backgroundTime = UIApplication.shared.beginBackgroundTask(withName: "Zapis stanu VM") { [weak self] in
+            Autotest.shared.log("save: koniec czasu w tle")
+            self?.releaseBackgroundTime()
+        }
+    }
+
+    private func releaseBackgroundTime() {
+        guard backgroundTime != .invalid else { return }
+        UIApplication.shared.endBackgroundTask(backgroundTime)
+        backgroundTime = .invalid
+    }
+
+    func enterBackground() {
+        guard phase == .running, !AppSettings.shared.keepAlive else { return releaseBackgroundTime() }
         // iOS odrzuca polecenia GPU z tła, więc z kartą zawsze wstrzymujemy maszynę.
         let usesGPU = activeConfig?.usesGPU ?? false
         let autoSave = AppSettings.shared.autoSave
-        guard usesGPU || autoSave else { return }
+        guard usesGPU || autoSave else { return releaseBackgroundTime() }
         suspendedForBackground = true
-        var token = UIBackgroundTaskIdentifier.invalid
-        token = UIApplication.shared.beginBackgroundTask(withName: "Zapis stanu VM") {
-            Autotest.shared.log("save: koniec czasu w tle")
-            UIApplication.shared.endBackgroundTask(token)
-            token = .invalid
-        }
+        requestBackgroundTime()
         Autotest.shared.heartbeat()
-        Autotest.shared.log("save: start, zadanie \(token != .invalid)")
+        Autotest.shared.log("save: start, zadanie \(backgroundTime != .invalid)")
         backgroundTask = Task {
             var canSave = autoSave
             if canSave, usesGPU { canSave = await detachGPU() }
             if canSave { _ = await saveState() } else { await run { try await $0.execute("stop") } }
-            if token != .invalid { UIApplication.shared.endBackgroundTask(token) }
+            releaseBackgroundTime()
         }
     }
 
@@ -344,6 +363,7 @@ final class VMController {
                 await run { try await $0.execute("cont") }
                 if activeConfig?.usesGPU == true { sendControl("gpu on") }
             }
+            if UIApplication.shared.applicationState == .active { releaseBackgroundTime() }
             sendControl("time \(Int(Date.now.timeIntervalSince1970))")
         }
     }

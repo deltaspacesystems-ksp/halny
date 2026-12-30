@@ -47,4 +47,14 @@ xcrun simctl terminate "$UDID" $ID
 run system 'echo stan:$X'
 await 'stan:pamiec42' 120
 sleep 12; shot system
+# Zamrożenie procesu w trakcie zapisu zdarza się rzadko, więc wychodzimy i wracamy kilka razy.
+for i in 1 2 3 4 5; do
+    xcrun simctl launch "$UDID" com.apple.Preferences >/dev/null
+    for _ in $(seq 20); do [ -f "$SAVED" ] && break; sleep 1; done
+    [ -f "$SAVED" ] || { echo "BŁĄD: cykl $i, stan nie został zapisany"; diagnose; exit 1; }
+    xcrun simctl launch "$UDID" $ID >/dev/null
+    for _ in $(seq 20); do [ -f "$SAVED" ] || break; sleep 1; done
+    [ ! -f "$SAVED" ] || { echo "BŁĄD: cykl $i, maszyna nie wróciła"; exit 1; }
+    echo "OK: cykl $i"; sleep 2
+done
 for t in ai settings; do run $t ''; sleep 6; shot $t; done

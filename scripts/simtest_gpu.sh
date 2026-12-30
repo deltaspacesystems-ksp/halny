@@ -15,6 +15,7 @@ finish() {
     cp "$LOG" shots/gpu.log 2>/dev/null || true; cp "$DATA/Library/Caches/qemu.log" shots/gpu-qemu.log 2>/dev/null || true
     xcrun simctl io "$UDID" screenshot shots/gpu.png || true
     [ $rc = 0 ] || { echo "== autotest"; tail -c 6000 "$LOG" || true; echo "== qemu"; tail -c 5000 shots/gpu-qemu.log || true
+        find ~/Library/Logs/DiagnosticReports -name 'SimMetalHost*' -newermt "$START" -exec cp {} shots/ \;
         pgrep -x Halny || { echo "proces Halny nie żyje"; sleep 5
             find ~/Library/Logs/DiagnosticReports -name 'Halny*' -newermt "$START" | head -1 | while read -r f; do cp "$f" shots/; head -c 9000 "$f"; done; }; }
 }
