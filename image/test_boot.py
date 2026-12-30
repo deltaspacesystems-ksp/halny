@@ -61,8 +61,7 @@ def start(extra=()):
     chans = con + [ctl, mon]
     a = ["qemu-system-aarch64", "-nodefaults", "-display", "none", "-no-user-config",
          "-machine", "virt,gic-version=3", "-cpu", "cortex-a76", "-accel", "tcg,thread=multi,tb-size=256",
-         "-smp", "4", "-m", "768", "-kernel", f"{OUT}/vmlinuz", "-initrd", f"{OUT}/initramfs",
-         "-append", f"root=/dev/vda rootfstype=ext4 modules=ext4 rw console=ttyAMA0 console=hvc0 halny.ai={PORT}:{TOKEN}",
+         "-smp", "4", "-m", "768", "-bios", f"{OUT}/efi.fd",
          "-drive", "if=none,id=hd0,node-name=hd0,file=/tmp/test.qcow2,format=qcow2,discard=unmap,detect-zeroes=unmap",
          "-device", "virtio-blk-pci,drive=hd0", "-netdev", "user,id=n0", "-device", "virtio-net-pci,netdev=n0,romfile=",
          "-device", "virtio-rng-pci", "-serial", "file:/tmp/boot.log", "-device", "virtio-serial-pci", "-no-shutdown"]
@@ -97,32 +96,39 @@ t = time.time()
 p, con, ctl, mon = start()
 try:
     print("agent:", ctl.wait(r"hello .*\n").group(0).decode().strip(), f"po {time.time()-t:.1f} s")
-    con[0].wait(r"❯".encode().decode("utf-8"))
+    con[0].wait(r"❯")
     print("shell po", f"{time.time()-t:.1f} s")
-    print(ctl.wait(r"stat \d+ \d+ \d+ [1-9]\d* \d+ \d+ [\d.]+\r?\n").group(0).decode().strip())
-    ctl.send("size 0 91 33\n"); time.sleep(1)
-    con[0].run("stty size", r"33 91")
-    con[2].run("echo tab$((2+1))", r"tab3")
-    con[0].run("ai 'zażółć'", r"echo<zażółć>")
-    con[0].run("curl -sS -o /dev/null -w 'net%{http_code}\\n' https://dl-cdn.alpinelinux.org/alpine/", r"net200")
-    con[0].run("apk update >/dev/null && apk add tree && tree --version", r"tree v\d", 180)
-    con[0].run("rc-status --crashed; echo crashed=$?", r"crashed=1")
-    print("konsole, rozmiar, ai, sieć i apk: OK")
+    if sys.argv[1] == "basic":
+        print(ctl.wait(r"stat \d+ \d+ \d+ [1-9]\d* \d+ \d+ [\d.]+\r?\n").group(0).decode().strip())
+        ctl.send("size 0 91 33\n"); time.sleep(1)
+        con[0].run("stty size", r"33 91")
+        con[2].run("echo tab$((2+1))", r"tab3")
+        ctl.send(f"ai {PORT} {TOKEN}\n"); time.sleep(1)
+        con[0].run("ai 'zażółć'", r"echo<zażółć>")
+        con[0].run("curl -sS -o /dev/null -w 'net%{http_code}\\n' https://dl-cdn.alpinelinux.org/alpine/", r"net200")
+        con[0].run("apk update >/dev/null && apk add tree && tree --version", r"tree v\d", 180)
+        con[0].run("rc-status --crashed; echo crashed=$?", r"crashed=1")
+        print("konsole, rozmiar, ai, sieć i apk: OK")
 
-    # Zapis stanu, zimny proces QEMU, wznowienie i dalsze działanie.
-    con[0].run("X=pamiec42; echo ustawione$((1+1))", r"ustawione2")
-    qmp(mon, "stop"); t = time.time(); hmp(mon, "savevm halny"); print(f"savevm {time.time()-t:.1f} s")
-    p.kill(); p.wait()
-    t = time.time(); p, con, ctl, mon = start(["-loadvm", "halny"])
-    con[0].run("echo wynik:$X", r"wynik:pamiec42"); print(f"wznowienie {time.time()-t:.1f} s")
-    hmp(mon, "delvm halny")
-    ctl.send(f"time {int(time.time())}\n")
+        con[0].run("btrfs subvolume list / | grep -c @", r"\n4\r")
+        con[0].run("grep -E ' (/|/boot) ' /proc/mounts", r"btrfs[\s\S]*vfat")
+        con[0].run("apk fix linux-virt >/dev/null 2>&1; echo kernel=$?", r"kernel=0", 180)
+        print("btrfs, ESP i przeinstalowanie jądra: OK")
+    else:
+        # Zapis stanu, zimny proces QEMU, wznowienie i dalsze działanie.
+        con[0].run("X=pamiec42; echo ustawione$((1+1))", r"ustawione2")
+        qmp(mon, "stop"); t = time.time(); hmp(mon, "savevm halny"); print(f"savevm {time.time()-t:.1f} s")
+        p.kill(); p.wait()
+        t = time.time(); p, con, ctl, mon = start(["-loadvm", "halny"])
+        con[0].run("echo wynik:$X", r"wynik:pamiec42"); print(f"wznowienie {time.time()-t:.1f} s")
+        hmp(mon, "delvm halny")
+        ctl.send(f"time {int(time.time())}\n")
 
-    # Wyłączenie z zewnątrz i ponowny start w tym samym procesie.
-    ctl.send("poweroff\n"); mon.wait(r'"SHUTDOWN"')
-    time.sleep(1); print("status:", qmp(mon, "query-status")["status"])
-    n = len(ctl.buf); qmp(mon, "system_reset"); qmp(mon, "cont")
-    ctl.wait(r"hello ", 120, n); con[0].run("tree --version", r"tree v\d"); print("restart w procesie: OK")
+        # Wyłączenie z zewnątrz i ponowny start w tym samym procesie.
+        ctl.send("poweroff\n"); mon.wait(r'"SHUTDOWN"')
+        time.sleep(1); print("status:", qmp(mon, "query-status")["status"])
+        n = len(ctl.buf); qmp(mon, "system_reset"); qmp(mon, "cont")
+        ctl.wait(r"hello ", 120, n); con[0].run("echo znow$((1+1))", r"znow2"); print("restart w procesie: OK")
 finally:
     p.kill()
     sys.stdout.flush()

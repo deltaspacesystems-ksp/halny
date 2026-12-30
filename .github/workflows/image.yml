@@ -5,20 +5,43 @@ on:
   workflow_dispatch:
 permissions:
   contents: write
+concurrency:
+  group: image-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
-  image:
+  build:
     runs-on: ubuntu-24.04-arm
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-system-arm qemu-utils ipxe-qemu zstd
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-utils btrfs-progs dosfstools gdisk
       - run: sudo bash image/build.sh
-      - name: Test rozruchu
-        run: PYTHONUNBUFFERED=1 timeout 900 python3 image/test_boot.py
-      - name: Opublikuj
-        if: github.ref == 'refs/heads/main'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tar -czf vm.tar.gz -C image/out .
-          gh release view image >/dev/null 2>&1 || gh release create image --prerelease --title "Obraz Alpine" --notes "Budowany z katalogu image/."
+      - run: tar -czf vm.tar.gz -C image/out .
+      - uses: actions/upload-artifact@v4
+        with: {name: vm, path: vm.tar.gz, compression-level: 0}
+  test:
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [basic, state]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: {name: vm}
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends qemu-system-arm
+      - run: mkdir image/out && tar -xzf vm.tar.gz -C image/out && PYTHONUNBUFFERED=1 python3 image/test_boot.py ${{ matrix.suite }}
+  publish:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with: {name: vm}
+      - run: |
+          gh release view image >/dev/null 2>&1 || gh release create image --prerelease --title "Obraz Alpine" --notes "Budowany i testowany z katalogu image/."
           gh release upload image vm.tar.gz --clobber

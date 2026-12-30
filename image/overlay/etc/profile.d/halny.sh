@@ -1,10 +1,5 @@
-# Adres i token API modelu przekazane przez aplikację w linii poleceń jądra.
-_h=$(sed -n 's/.*halny\.ai=\([^ ]*\).*/\1/p' /proc/cmdline 2>/dev/null)
-if [ -n "$_h" ]; then
-    export OPENAI_BASE_URL="http://10.0.2.2:${_h%%:*}/v1"
-    export OPENAI_API_KEY="${_h#*:}"
-fi
-unset _h
+# Adres i token API modelu; zapisuje je halny-agent na polecenie aplikacji.
+[ -r /run/halny.env ] && . /run/halny.env
 export COLORTERM=truecolor
 export EDITOR=${EDITOR:-nano}
 if [ -n "${BASH_VERSION:-}" ]; then
