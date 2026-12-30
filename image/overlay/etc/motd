@@ -1,6 +1,6 @@
 
 [1;36m     /\      [0m Halny · Alpine Linux na iOS
-[1;36m    /  \/\   [0m apk add <pakiet>   instalacja pakietów
-[1;36m   / /\ \ \  [0m ai "pytanie"       model na GPU telefonu
-[1;36m  /_/  \_\_\ [0m poweroff           wyłączenie maszyny
+[1;36m    /  \/\   [0m apk add nazwa   instaluje pakiet
+[1;36m   / /\ \ \  [0m ai "pytanie"    pyta model AI
+[1;36m  /_/  \_\_\ [0m poweroff        wyłącza maszynę
 

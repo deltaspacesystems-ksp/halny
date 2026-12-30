@@ -66,6 +66,9 @@ F
 echo btrfs >> "$ROOT/etc/modules"
 sed -i 's#^\(root:.*:\)[^:]*$#\1/bin/bash#' "$ROOT/etc/passwd"
 sed -i '/^#*tty/d' "$ROOT/etc/inittab"
+# UEFI pisze też na hvc0 i zostawia ustawione kolory 37;40.
+sed -i "1i ::sysinit:printf '\\\\033[0m'" "$ROOT/etc/inittab"
+grep -qF "printf '\\033[0m'" "$ROOT/etc/inittab"
 for n in 0 1 2 3; do
     echo "hvc$n::respawn:/sbin/getty -n -l /usr/local/bin/halny-login -L 0 hvc$n xterm-256color" >> "$ROOT/etc/inittab"
     echo "hvc$n" >> "$ROOT/etc/securetty"
