@@ -39,6 +39,10 @@ llama-bench -m model.gguf -ngl 99
 
 W maszynie utworzonej w wersji 1.0.8 lub starszej najpierw wpisz `apk add mesa-vulkan-virtio vulkan-loader vulkan-tools`. Jej agent nie umie odłączyć karty, więc z włączonym GPU stan nie będzie zapisywany.
 
+## LiveContainer
+
+W ustawieniach Halnego w LiveContainerze włącz **Launch with JIT** i zaimportuj [legacy.js](https://raw.githubusercontent.com/StikDebug/StikDebug/HEAD/StikDebug/Scripts/legacy.js). Na iOS 27, a na iOS 26 od iPhone'a 13 Pro, maszyna bez tego skryptu nie ruszy. Ten sposób nie był jeszcze sprawdzony.
+
 ## Dysk maszyny
 
 | Partycja | System plików | Zawartość |

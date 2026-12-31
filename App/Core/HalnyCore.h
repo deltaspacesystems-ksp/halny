@@ -9,6 +9,7 @@ typedef void (*halny_exit_cb)(int code);
 bool halny_is_debugged(void);
 /// Debugger jest podłączony w tej chwili.
 bool halny_is_traced(void);
+bool halny_needs_jit_script(void);
 /// Ładuje bibliotekę QEMU i uruchamia ją w osobnym wątku. Wolno wywołać raz na proces.
 int halny_qemu_launch(const char *dylib, int argc, const char *const *argv,
                       halny_exit_cb on_exit, char *err, size_t errlen);

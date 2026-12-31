@@ -33,6 +33,13 @@ struct JITScreen: View {
                     }
                     .padding(22).frame(maxWidth: .infinity, alignment: .leading)
                     .glassEffect(.regular, in: .rect(cornerRadius: 28))
+                    if halny_is_debugged() {
+                        Label("JIT jest włączony, ale brakuje skryptu legacy.js. Bez niego maszyna nie ruszy.",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline).foregroundStyle(.orange)
+                    }
+                    Text("W LiveContainer włącz w ustawieniach Halnego „Launch with JIT” i zaimportuj skrypt legacy.js ze StikDebug. Po włączeniu ekran może na chwilę zamarznąć.")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     Button {
                         openURL(jitURL) { accepted in missing = !accepted }
                     } label: {

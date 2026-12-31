@@ -30,6 +30,19 @@ bool halny_is_traced(void) {
     return sysctl(mib, 4, &info, &size, NULL, 0) == 0 && (info.kp_proc.p_flag & P_TRACED);
 }
 
+/// Na urządzeniach z TXM samo podłączenie debugera nie wystarcza. Skrypt StikDebug musi zatwierdzić bufor JIT,
+/// więc musi być podłączony w chwili startu QEMU. Warunki takie same jak w StikDebug (ProcessInfo+TXM.swift).
+bool halny_needs_jit_script(void) {
+    char machine[64] = {0};
+    size_t size = sizeof(machine) - 1;
+    sysctlbyname("hw.machine", machine, &size, NULL, 0);
+    if (__builtin_available(iOS 27.0, *)) return strcmp(machine, "iPad8,11") && strcmp(machine, "iPad8,12");
+    int major = 0, minor = 0;
+    if (sscanf(machine, "iPhone%d,%d", &major, &minor) == 2) return major > 14 || (major == 14 && minor >= 2);
+    if (sscanf(machine, "iPad%d,%d", &major, &minor) == 2) return major > 14 || (major == 14 && minor >= 5);
+    return false;
+}
+
 static int (*qemu_init_fn)(int, const char **, const char **);
 static int (*qemu_main_loop_fn)(void);
 static void (*qemu_cleanup_fn)(int);

@@ -10,6 +10,7 @@ final class TerminalSession: NSObject, Identifiable, @preconcurrency TerminalVie
     let view: TerminalView
     let keys: KeyBarModel
     var tap: ((ArraySlice<UInt8>) -> Void)?
+    private(set) var hasOutput = false
     private let channel: Channel
     private let onResize: ((Int, Int) -> Void)?
     private var size: (Int, Int)?
@@ -41,6 +42,7 @@ final class TerminalSession: NSObject, Identifiable, @preconcurrency TerminalVie
         settings.theme.apply(to: view, fontSize: settings.fontSize)
         channel.onData(queue: .main) { [weak self] data in
             MainActor.assumeIsolated {
+                self?.hasOutput = true
                 self?.view.feed(byteArray: data)
                 self?.tap?(data)
             }

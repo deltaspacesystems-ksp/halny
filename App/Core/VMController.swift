@@ -50,7 +50,7 @@ final class VMController {
         #if targetEnvironment(simulator)
         true
         #else
-        launched || halny_is_debugged()
+        launched || (halny_is_debugged() && (!halny_needs_jit_script() || halny_is_traced()))
         #endif
     }
 
@@ -82,6 +82,11 @@ final class VMController {
             // QEMU sprawdza obecność debuggera, więc dajemy mu czas na odłączenie.
             #if !targetEnvironment(simulator)
             try await Task.sleep(for: .seconds(1.5))
+            // Debugger bez skryptu już się odłączył. Bez zatwierdzonego bufora procesor maszyny by nie ruszył.
+            guard jitReady else {
+                phase = .needsJIT
+                return
+            }
             #endif
             try await Task.detached(priority: .userInitiated) { try VMFiles.installIfNeeded() }.value
 
@@ -137,8 +142,22 @@ final class VMController {
             startedAt = .now
             if phase == .starting { phase = .running }
             await applyForwards()
+            #if !targetEnvironment(simulator)
+            if saved == nil { warnIfSilent() }
+            #endif
         } catch {
             fail(error.localizedDescription)
+        }
+    }
+
+    /// Firmware pisze na konsolę w pierwszych sekundach. Cisza oznacza, że procesor maszyny nie wykonuje kodu.
+    private func warnIfSilent() {
+        Task {
+            try? await Task.sleep(for: .seconds(60))
+            guard phase == .running, !sessions.contains(where: \.hasOutput) else { return }
+            let log = (try? String(contentsOf: VMFiles.log, encoding: .utf8))?.suffix(400) ?? ""
+            notice = "Maszyna nie ruszyła. Najczęściej oznacza to, że StikDebug nie użył skryptu legacy.js. "
+                + "Zamknij aplikację i włącz JIT jeszcze raz.\n\n\(log)"
         }
     }
 
@@ -170,7 +189,7 @@ final class VMController {
         let accel = "tcg,thread=multi,tb-size=128"
         #else
         // Bez uprawnienia dynamic-codesigning bufor JIT musi mieć osobne widoki RW i RX.
-        let accel = "tcg,thread=multi,tb-size=256,split-wx=on"
+        let accel = "tcg,thread=multi,tb-size=128,split-wx=on"
         #endif
         var args = [
             "qemu-system-aarch64", "-nodefaults", "-no-user-config", "-display", "none", "-no-shutdown",
